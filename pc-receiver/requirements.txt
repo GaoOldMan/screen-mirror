@@ -1,0 +1,5 @@
+opencv-python>=4.8
+numpy>=1.24
+zeroconf>=0.130
+# OSD / 占位页的中文渲染（cv2.putText 只支持 ASCII，中文会变问号）
+pillow>=9.0

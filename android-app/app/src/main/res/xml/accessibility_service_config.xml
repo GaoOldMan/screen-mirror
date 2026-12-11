@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  无障碍服务配置。
+  关键项：canPerformGestures="true"
+    只有声明了它，服务才被允许调用 dispatchGesture() 向系统注入点击/滑动。
+  canRetrieveWindowContent="false"
+    我们不读取屏幕上的任何内容（画面走 MediaProjection），
+    关掉可以降低权限敏感度，也更容易通过系统审核提示。
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canPerformGestures="true"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/a11y_desc"
+    android:notificationTimeout="100" />

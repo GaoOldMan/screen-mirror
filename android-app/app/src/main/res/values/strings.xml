@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ScreenMirror</string>
+
+    <!-- 无障碍服务：在系统设置里的显示名称与说明 -->
+    <string name="a11y_label">ScreenMirror 电脑控制</string>
+    <string name="a11y_desc">开启后，可以在电脑的投屏窗口里用鼠标直接操作本机：左键点击、拖动滑动、右键返回、滚轮滚动。本服务不读取屏幕内容，只接收来自你自己电脑的控制指令。</string>
+</resources>
