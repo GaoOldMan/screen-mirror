@@ -111,7 +111,7 @@ screen-mirror/
 > **详细的逐步操作（含手机装 App、连不上怎么排查）见 [`使用说明.md`](使用说明.md)。**
 
 **Windows 用户最简单的方式**：
-- **给别人用（对方没有 Python）**：运行 `ScreenMirror-Setup-1.2.5.exe`，装完点桌面的「手机投屏(接收端)」。
+- **给别人用（对方没有 Python）**：运行 `ScreenMirror-Setup-1.3.0.exe`，装完点桌面的「手机投屏(接收端)」。
   单文件安装包，安装到 `%LOCALAPPDATA%\Programs\ScreenMirror`，不需要管理员权限，卸载走「设置 → 应用」。
   构建方法见 [`docs/packaging.md`](docs/packaging.md)。
 - **本机开发/调试**：双击根目录的 `start.bat`，首次自动装依赖，随后弹窗显示画面。
