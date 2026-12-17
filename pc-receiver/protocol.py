@@ -25,14 +25,20 @@ T_STAT = 0x08       # 手机->电脑  每秒链路自报（编码耗时 / 发送
 T_INPUT_ACK = 0x09  # 手机->电脑  单条控制指令的执行结果回执（诊断用），可选消息
                     #            {"a":"tap","r":"ok"|"cancel"|"reject"|"error:xxx"}
                     #            老电脑端忽略即可；没有它时电脑端仍显示"已送达"
+T_CLIP = 0x0A       # 双向        剪贴板文本同步。payload = UTF-8 文本：
+                    #            手机收到 => 写入手机剪贴板；电脑收到 => 写入电脑剪贴板。
+                    #            老版本两端都会忽略未知类型，向前兼容
+T_AUDIO = 0x0B      # 手机->电脑  音频帧（预留，见 v1.4）
+T_FILE = 0x0C       # 电脑->手机  文件传输（预留，见 v1.4）
 
 MAX_FRAME_SIZE = 32 * 1024 * 1024  # 32MB 超大帧保护
+MAX_CLIP_SIZE = 4 * 1024 * 1024    # 剪贴板单条 4MB 上限
 FRAME_TS_SIZE = 8  # FRAME payload 前缀：采集时间戳 ms（大端 uint64）
 
 TYPE_NAMES = {
     T_HELLO: "HELLO", T_WELCOME: "WELCOME", T_HEARTBEAT: "HEARTBEAT",
     T_FRAME: "FRAME", T_CTRL: "CTRL", T_BYE: "BYE", T_INPUT: "INPUT", T_STAT: "STAT",
-    T_INPUT_ACK: "INPUT_ACK",
+    T_INPUT_ACK: "INPUT_ACK", T_CLIP: "CLIP", T_AUDIO: "AUDIO", T_FILE: "FILE",
 }
 
 

@@ -790,6 +790,15 @@ class DisplayWindow:
         fb = self._last_ctrl
         if fb is not None and time.time() - fb[2] < CTRL_FEEDBACK_S:
             parts.append(self._ctrl_text(fb))
+        # 剪贴板同步提示：同步后 2.5 秒内在第二行闪现（ASCII 化，中文转 ?）
+        note = getattr(self.server, "clip_note", None)
+        if note is not None:
+            try:
+                direction, text, at = note
+                if time.time() - at < 2.5:
+                    parts.append("%s clipboard" % {"电脑 → 手机": "PC>", "手机 → 电脑": "PC<"}[direction])
+            except Exception:
+                pass
         p50, p95, phone = self._link_stats()
         if p50 or p95:
             parts.append("p50 %.0f / p95 %.0f ms" % (p50, p95))

@@ -13,15 +13,18 @@ import json
 import os
 import queue
 import socket
+import sys
 import threading
 import time
 from collections import deque
 
 from protocol import (
-    T_BYE, T_CTRL, T_FRAME, T_HELLO, T_HEARTBEAT, T_INPUT, T_INPUT_ACK, T_STAT,
-    T_WELCOME,
+    T_BYE, T_CLIP, T_CTRL, T_FRAME, T_HELLO, T_HEARTBEAT, T_INPUT, T_INPUT_ACK,
+    T_STAT, T_WELCOME,
+    MAX_CLIP_SIZE,
     ProtocolError, StreamParser, pack, pack_json, parse_frame, unpack_json,
 )
+import clipboard as clipboard_api
 
 IDLE_TIMEOUT = 10.0          # 超过该时长无任何数据判定掉线（秒）
                              # 心跳的方向是「手机每 3s 发、电脑原样回显」：
@@ -102,6 +105,12 @@ class MirrorServer:
         self._ctrl_sent = 0            # 已下发的控制指令数（诊断用）
         self._ctrl_dropped = 0         # 队列满被丢弃的条数（拥塞信号）
 
+        # 双向剪贴板同步
+        self._clip_last_out = None     # 最近一次发往手机的文本（防回环）
+        self._clip_last_in = None      # 最近一次从手机收到的文本（防回环）
+        self._clip_note = None         # (方向描述, 摘要, 时刻)：display 轮询显示
+        self._clip_thread = None
+
     # ---------- 对外接口 ----------
 
     def start(self):
@@ -125,6 +134,9 @@ class MirrorServer:
         self._accept_thread.start()
         self._input_thread = threading.Thread(target=self._input_loop, name="ctrl-send", daemon=True)
         self._input_thread.start()
+        if clipboard_api.available():
+            self._clip_thread = threading.Thread(target=self._clip_monitor, name="clip-sync", daemon=True)
+            self._clip_thread.start()
         self.on_status("listening", "%s:%d" % (self._local_ip(), self.port))
         self._start_advertising()
 
@@ -340,6 +352,57 @@ class MirrorServer:
         """(已下发条数, 因拥塞丢弃条数)。用于诊断控制链路是否被卡住。"""
         return self._ctrl_sent, self._ctrl_dropped
 
+    # ---------- 双向剪贴板同步 ----------
+
+    def send_clip_text(self, text: str) -> bool:
+        """把 PC 剪贴板文本发给手机（T_CLIP）。由剪贴板监控线程调用。"""
+        if not text:
+            return False
+        data = text.encode("utf-8")
+        if len(data) > MAX_CLIP_SIZE:
+            return False
+        with self._lock:
+            c = self._client
+        if c is None:
+            return False
+        try:
+            c.send(pack(T_CLIP, data))
+        except OSError:
+            return False
+        self._clip_last_out = text
+        self._clip_note = ("电脑 → 手机", text[:40], time.time())
+        return True
+
+    def clip_note(self):
+        """最近一次剪贴板同步 (方向, 文本摘要, 时刻)；无则为 None。display 轮询显示。"""
+        return self._clip_note
+
+    def _clip_monitor(self):
+        """PC 剪贴板监控线程：序列号变化即把新文本同步到手机。
+
+        Windows 用 GetClipboardSequenceNumber 免读文本探测变化；
+        其他平台退化为每秒比较文本。防回环：刚发出去/刚收到的文本不再外发。
+        """
+        last_seq = clipboard_api.get_seq()
+        last_text = clipboard_api.get_text()
+        is_win = clipboard_api.get_seq() != -1 and last_seq is not None and sys.platform == "win32"
+        while not self._stop.is_set():
+            time.sleep(0.6)
+            try:
+                seq = clipboard_api.get_seq()
+                if is_win and seq == last_seq:
+                    continue        # Windows：序列号没变，内容必然没变
+                text = clipboard_api.get_text()
+                last_seq = seq
+                if not text or text == last_text:
+                    continue
+                last_text = text
+                if text == self._clip_last_out or text == self._clip_last_in:
+                    continue        # 自己刚发/刚收的内容，避免无限回环
+                self.send_clip_text(text)
+            except Exception:
+                continue            # 剪贴板被其他进程占用等瞬时错误，下轮重试
+
     # ---------- 内部实现 ----------
 
     @staticmethod
@@ -529,6 +592,15 @@ class MirrorServer:
                         with self._lock:
                             self._last_ack = (str(ack.get("a", "?")),
                                               str(ack.get("r", "?")), time.time())
+                    elif msg_type == T_CLIP:
+                        # 手机 -> 电脑 剪贴板文本：写入本机剪贴板
+                        try:
+                            text = payload.decode("utf-8")
+                        except UnicodeDecodeError:
+                            continue
+                        if clipboard_api.set_text(text):
+                            self._clip_last_in = text
+                            self._clip_note = ("手机 → 电脑", text[:40], time.time())
                     elif msg_type == T_HEARTBEAT:
                         # 心跳：回显给对方，双向保活（走会话写锁，避免与 CTRL 交错）
                         try:

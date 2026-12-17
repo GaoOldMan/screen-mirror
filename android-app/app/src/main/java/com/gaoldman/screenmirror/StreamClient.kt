@@ -40,6 +40,7 @@ class StreamClient(
     private val screenH: Int,
     private val onStatus: (String) -> Unit,
     private val onQualityChanged: (fps: Int, quality: Int) -> Unit,
+    private val onClipReceived: ((String) -> Unit)? = null,   // 电脑 -> 手机 剪贴板文本
 ) {
     companion object {
         private const val TAG = "StreamClient"
@@ -54,6 +55,7 @@ class StreamClient(
         private const val T_INPUT = 7
         private const val T_STAT = 8
         private const val T_INPUT_ACK = 9
+        private const val T_CLIP = 10
         private const val MAX_FRAME = 32 * 1024 * 1024
         private const val HEADER_SIZE = 10
         private const val FRAME_TS_SIZE = 8
@@ -261,6 +263,11 @@ class StreamClient(
                             }
                         }
                         T_HEARTBEAT -> Unit      // 保活，无需回应
+                        T_CLIP -> {
+                            // 电脑剪贴板 -> 手机：交给回调（Service 里主线程写入 ClipboardManager）
+                            val text = String(payload, Charsets.UTF_8)
+                            onClipReceived?.invoke(text)
+                        }
                         T_BYE -> throw IOException("服务端主动断开")
                         else -> Log.w(TAG, "未知消息类型 $t")
                     }
@@ -346,6 +353,25 @@ class StreamClient(
                     }
                 } catch (_: Exception) {
                     // 回执只是诊断信息，发不出去无所谓，绝不能影响投屏
+                }
+            }
+        } catch (_: Exception) {
+            // 线程池已关闭（正在停止）：忽略
+        }
+    }
+
+    /** 把手机剪贴板文本发给电脑端（走 sendLock，不会与帧/心跳交错）。失败静默。 */
+    fun sendClip(text: String) {
+        val o = writer ?: return
+        try {
+            ackExec.execute {
+                try {
+                    synchronized(sendLock) {
+                        writeMessage(o, T_CLIP, text.toByteArray(Charsets.UTF_8))
+                        o.flush()
+                    }
+                } catch (_: Exception) {
+                    // 剪贴板同步失败不影响投屏
                 }
             }
         } catch (_: Exception) {

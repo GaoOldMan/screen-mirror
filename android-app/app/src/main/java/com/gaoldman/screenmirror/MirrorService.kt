@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -109,6 +111,41 @@ class MirrorService : Service() {
     private var statDropped = 0
     private var statEncodeNanos = 0L
     private var statLastAt = 0L
+
+    // ---------- 双向剪贴板同步 ----------
+    // Android 10+ 限制：后台 App 不能读剪贴板（需输入法/焦点窗口）。
+    // 因此「手机 -> 电脑」方向只在 App 处于前台时生效；「电脑 -> 手机」始终可用。
+    private var clipLastFromPc: String? = null   // 刚从电脑收到并写入手机的文本（防回环）
+    private var clipListenerRegistered = false
+
+    private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
+        sendClipboardToPc()
+    }
+
+    /** 本机剪贴板变化 -> 发给电脑。App 无焦点时系统根本不会回调，天然安全。 */
+    private fun sendClipboardToPc() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        val clip = cm.primaryClip ?: return
+        val text = clip.getItemAt(0).coerceToText(this)?.toString() ?: return
+        if (text.isEmpty() || text.length > 1_000_000) return
+        if (text == clipLastFromPc) return        // 自己刚写进去的，别再发回去
+        streamClient?.sendClip(text)
+    }
+
+    /** 电脑 -> 手机：主线程写入剪贴板。 */
+    private fun applyClipFromPc(text: String) {
+        runOnUiThreadCompat {
+            clipLastFromPc = text
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return@runOnUiThreadCompat
+            cm.setPrimaryClip(ClipData.newPlainText("screen-mirror", text))
+        }
+    }
+
+    private inline fun runOnUiThreadCompat(crossinline block: () -> Unit) {
+        mainHandler.post { block() }
+    }
+
+    private val mainHandler = Handler(android.os.Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -465,9 +502,22 @@ class MirrorService : Service() {
                 if (fps > 0) updateFrameInterval(fps)
                 if (quality > 0) jpegQuality = quality
             },
+            onClipReceived = { text -> applyClipFromPc(text) },
         )
         streamClient = client
+        registerClipListener()
         client.start()
+    }
+
+    /** 注册系统剪贴板监听（只注册一次；手机->电脑方向依赖前台焦点）。 */
+    private fun registerClipListener() {
+        if (clipListenerRegistered) return
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        try {
+            cm.addPrimaryClipChangedListener(clipListener)
+            clipListenerRegistered = true
+        } catch (_: Exception) {
+        }
     }
 
     private fun updateFrameInterval(fps: Int) {
@@ -477,6 +527,13 @@ class MirrorService : Service() {
 
     override fun onDestroy() {
         try { streamClient?.stop() } catch (_: Exception) {}
+        if (clipListenerRegistered) {
+            try {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.removePrimaryClipChangedListener(clipListener)
+            } catch (_: Exception) {}
+            clipListenerRegistered = false
+        }
         try { virtualDisplay?.release() } catch (_: Exception) {}
         try { imageReader?.close() } catch (_: Exception) {}
         try { projection?.stop() } catch (_: Exception) {}
