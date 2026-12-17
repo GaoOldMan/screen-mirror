@@ -41,6 +41,7 @@ class StreamClient(
     private val onStatus: (String) -> Unit,
     private val onQualityChanged: (fps: Int, quality: Int) -> Unit,
     private val onClipReceived: ((String) -> Unit)? = null,   // 电脑 -> 手机 剪贴板文本
+    private val onCodecNegotiated: ((String) -> Unit)? = null, // 编码协商结果（jpeg|h264）
     private val onFileEvent: ((name: String, done: Boolean, msg: String) -> Unit)? = null,
     private val appContext: android.content.Context? = null,  // 文件落盘用（MediaStore）
     private val pairingCode: String? = null,                  // 配对码（电脑端开启鉴权时必填）
@@ -246,6 +247,7 @@ class StreamClient(
             put("fps", 60)
             put("quality", 90)
             put("ts", System.currentTimeMillis())
+            put("codec", "h264")            // 申请 H.264；电脑不支持会在 WELCOME 里回 jpeg
             if (pairingCode != null) put("code", pairingCode)
         }
         // 必须立即 flush：小缓冲下也要显式刷出，否则电脑端可能等不到 HELLO 而握手超时
@@ -259,6 +261,7 @@ class StreamClient(
         val welcome = JSONObject(String(payload, Charsets.UTF_8))
         clockOffsetMs = welcome.optLong("server_time", 0L) - System.currentTimeMillis()
         onQualityChanged(welcome.optInt("fps", 60), welcome.optInt("quality", 90))
+        onCodecNegotiated?.invoke(welcome.optString("codec", "jpeg"))
     }
 
     /**

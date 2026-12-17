@@ -331,8 +331,12 @@ class DisplayWindow:
                         show = self._compose(placeholder, 0.0, 0.0, with_osd=False)
                 elif new_frame:
                     jpeg, latency, fps = item
-                    arr = np.frombuffer(jpeg, dtype=np.uint8)
-                    decoded = cv2.imdecode(arr, cv2.IMREAD_COLOR) if len(jpeg) else None
+                    if isinstance(jpeg, np.ndarray):
+                        # H.264 路径：server 已解码为 BGR ndarray，直接使用
+                        decoded = jpeg
+                    else:
+                        arr = np.frombuffer(jpeg, dtype=np.uint8)
+                        decoded = cv2.imdecode(arr, cv2.IMREAD_COLOR) if len(jpeg) else None
                     if decoded is not None:
                         self._last_frame_at = time.time()
                         self._bad_frames = 0

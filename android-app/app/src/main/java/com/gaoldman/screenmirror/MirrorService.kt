@@ -510,6 +510,7 @@ class MirrorService : Service() {
                 if (quality > 0) jpegQuality = quality
             },
             onClipReceived = { text -> applyClipFromPc(text) },
+            onCodecNegotiated = { codec -> switchCodec(codec) },
             onFileEvent = { name, done, msg ->
                 runOnUiThreadCompat { statusListener?.invoke("$name: $msg") }
             },
@@ -532,9 +533,108 @@ class MirrorService : Service() {
         }
     }
 
-    // ---------- 音频采集（API 29+，随 MediaProjection 授权附带） ----------
+    // ---------- H.264 硬编码（协商成功后从 JPEG 路径切换） ----------
 
-    private var audioRecord: android.media.AudioRecord? = null
+    private var encoder: android.media.MediaCodec? = null
+    private var encoderThread: Thread? = null
+    private var encoderConfig: ByteArray? = null   // SPS/PPS：每个关键帧前都要带上
+
+    /**
+     * 编码协商回调（StreamClient 握手线程）：
+     *   "h264" = 电脑端 PyAV 可用 -> 切硬件编码（8Mbps，延迟/带宽/画质全面优于 JPEG）；
+     *   "jpeg" = 电脑不支持 -> 保持现有 JPEG 路径不动。
+     * 切换必须落在采集线程上（VirtualDisplay.setSurface 非线程安全）。
+     */
+    private fun switchCodec(codec: String) {
+        if (codec == "h264") {
+            captureHandler?.post { enableH264() }
+        }
+    }
+
+    private fun enableH264() {
+        if (encoder != null || virtualDisplay == null) return
+        try {
+            val format = android.media.MediaFormat.createVideoFormat("video/avc", captureW, captureH).apply {
+                setInteger(android.media.MediaFormat.KEY_BIT_RATE, 8_000_000)
+                setInteger(android.media.MediaFormat.KEY_FRAME_RATE, 30)
+                setInteger(android.media.MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+                setInteger(android.media.MediaFormat.KEY_COLOR_FORMAT,
+                    android.media.MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            }
+            val enc = android.media.MediaCodec.createEncoderByType("video/avc")
+            enc.configure(format, null, null, android.media.MediaCodec.CONFIGURE_FLAG_ENCODE)
+            val inputSurface = enc.createInputSurface()
+            enc.start()
+            encoder = enc
+            // 屏幕画面直接渲染进编码器输入 Surface：GPU 零拷贝，不再走 Bitmap/JPEG
+            virtualDisplay?.surface = inputSurface
+            imageReader?.close()
+            imageReader = null
+            encoderThread = Thread({ encoderLoop(enc) }, "sm-h264enc").apply {
+                isDaemon = true; start()
+            }
+            Log.i(TAG, "H.264 硬编码已启用 (%dx%d @8Mbps)", captureW, captureH)
+            statsListener?.invoke("已切换 H.264 硬编码 (8Mbps)")
+        } catch (e: Exception) {
+            // 编码器创建失败：保持 JPEG 路径（ImageReader 还活着，采集继续）
+            Log.w(TAG, "H.264 启用失败，回退 JPEG: ${e.message}")
+            try { encoder?.stop() } catch (_: Exception) {}
+            encoder = null
+            statsListener?.invoke("H.264 不可用，保持 JPEG 模式")
+        }
+    }
+
+    /** 编码器输出泵：NALU -> 帧队列（复用 Frame/队列/节流/重连机制）。 */
+    private fun encoderLoop(enc: android.media.MediaCodec) {
+        val info = android.media.MediaCodec.BufferInfo()
+        val offset = streamClient?.clockOffsetMs ?: 0L
+        while (!Thread.currentThread().isInterrupted) {
+            try {
+                val idx = enc.dequeueOutputBuffer(info, 10_000)
+                when {
+                    idx == android.media.MediaCodec.INFO_TRY_AGAIN_LATER -> Unit
+                    idx == android.media.MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> Unit
+                    idx >= 0 -> {
+                        val buf = enc.getOutputBuffer(idx) ?: continue
+                        val data = ByteArray(info.size)
+                        buf.position(info.offset)
+                        buf.get(data)
+                        enc.releaseOutputBuffer(idx, false)
+                        if (info.flags and android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0L) {
+                            // SPS/PPS：缓存起来，每个关键帧前都带（丢包后画面才能自愈）
+                            encoderConfig = data
+                            streamClient?.enqueue(StreamClient.Frame(
+                                System.currentTimeMillis() + offset, data))
+                            continue
+                        }
+                        if (info.size <= 0) continue
+                        val payload: ByteArray =
+                            if (info.flags and android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME != 0L && encoderConfig != null)
+                                encoderConfig!! + data       // 关键帧前置 SPS/PPS
+                            else data
+                        streamClient?.enqueue(StreamClient.Frame(
+                            System.currentTimeMillis() + offset, payload))
+                        statFrames++
+                    }
+                }
+            } catch (_: InterruptedException) {
+                break
+            } catch (e: Exception) {
+                Log.w(TAG, "encoder loop error: ${e.message}")
+                break
+            }
+        }
+    }
+
+    private fun stopH264() {
+        try { encoderThread?.interrupt() } catch (_: Exception) {}
+        encoderThread = null
+        try { encoder?.stop() } catch (_: Exception) {}
+        try { encoder?.release() } catch (_: Exception) {}
+        encoder = null
+    }
+
+    // ---------- 音频采集（API 29+，随 MediaProjection 授权附带） ----------    private var audioRecord: android.media.AudioRecord? = null
     private var audioThread: Thread? = null
 
     /**
@@ -600,6 +700,7 @@ class MirrorService : Service() {
     }
 
     override fun onDestroy() {
+        stopH264()
         stopAudioCapture()
         try { streamClient?.stop() } catch (_: Exception) {}
         if (clipListenerRegistered) {

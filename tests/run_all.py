@@ -19,6 +19,7 @@ SUITES = [
     ("文件传输测试", "test_file.py"),
     ("音频测试", "test_audio.py"),
     ("鉴权/加密测试", "test_auth.py"),
+    ("H.264 测试", "test_h264.py"),
     ("设备发现测试", "test_discovery.py"),
     ("前置检查测试", "test_preflight.py"),
     ("性能基准", "test_perf.py"),

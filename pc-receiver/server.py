@@ -14,6 +14,7 @@ import os
 import queue
 import socket
 import ssl
+import struct
 import sys
 import threading
 import time
@@ -26,6 +27,7 @@ from protocol import (
     ProtocolError, StreamParser, pack, pack_json, parse_frame, unpack_json,
 )
 import clipboard as clipboard_api
+import h264_decoder
 
 IDLE_TIMEOUT = 10.0          # 超过该时长无任何数据判定掉线（秒）
                              # 心跳的方向是「手机每 3s 发、电脑原样回显」：
@@ -118,6 +120,7 @@ class MirrorServer:
         # 配对码鉴权：非 None 时手机必须在 HELLO 里带上相同码值才能投屏
         self.pairing_code = pairing_code
         self._tls_ctx = None
+        self._codec = "jpeg"           # 当前协商的编码（jpeg | h264），握手时确定
 
     # ---------- 对外接口 ----------
 
@@ -634,15 +637,21 @@ class MirrorServer:
                         session.width = info.get("w", 0)
                         session.height = info.get("h", 0)
                         # WELCOME 回应，实现简单时钟同步（protocol.md 第3节）
+                        # 编码协商：手机申请 h264，PC 端 PyAV 可用则接受；
+                        # 否则回 jpeg，手机保持 JPEG 路径（老兼容）
+                        want_codec = info.get("codec", "jpeg")
+                        self._codec = "h264" if (want_codec == "h264" and
+                                                 h264_decoder.available()) else "jpeg"
                         reply = {"server_time": int(time.time() * 1000),
                                  "client_time": info.get("ts", 0),
-                                 "fps": self._send_fps, "quality": self._send_quality}
+                                 "fps": self._send_fps, "quality": self._send_quality,
+                                 "codec": self._codec}
                         session.send(pack_json(T_WELCOME, reply))
                         self.on_status("streaming", "%s (%dx%d)" % (session.device, session.width, session.height))
                     elif msg_type == T_FRAME:
-                        ts_ms, jpeg = parse_frame(payload)
-                        # 帧时间戳已被手机换算到本机时钟域（握手同步），
-                        # 且取的是图像硬件采集时刻 —— 含采集排队与编码耗时
+                        ts_ms = struct.unpack("!Q", payload[:8])[0] if len(payload) >= 8 else 0
+                        # 延迟：帧时间戳已被手机换算到本机时钟域（握手同步），
+                        # 且取的是编码器输出时刻 —— 含采集排队与编码耗时
                         latency = max(0.0, (time.time() * 1000 - ts_ms))
                         frame_count += 1
                         now = time.time()
@@ -655,12 +664,21 @@ class MirrorServer:
                                 with self._lock:
                                     if self._latest_frame:
                                         self._latest_frame = (self._latest_frame[0], self._latest_frame[1], fps)
-                        with self._lock:
-                            self._latest_frame = (jpeg, latency,
-                                                  self._latest_frame[2] if self._latest_frame else 0.0)
-                            self._lat_hist.append(latency)
-                            self._frame_seq += 1
-                            self._frame_cond.notify_all()   # 立刻叫醒显示线程
+                        if self._codec == "h264":
+                            # H.264 NALU 流：实时解码为 BGR ndarray（PyAV）
+                            bgr = h264_decoder.decode(payload[8:])
+                            latest = bgr[-1] if bgr else None
+                        else:
+                            # JPEG 路径（老版手机端 / PyAV 不可用）：保持 bytes，
+                            # 显示层用 cv2.imdecode 解码
+                            latest = payload[8:] if len(payload) > 8 else None
+                        if latest is not None:
+                            with self._lock:
+                                self._latest_frame = (latest, latency,
+                                                      self._latest_frame[2] if self._latest_frame else 0.0)
+                                self._lat_hist.append(latency)
+                                self._frame_seq += 1
+                                self._frame_cond.notify_all()   # 立刻叫醒显示线程
                         first = False
                     elif msg_type == T_STAT:
                         # 手机端每秒自报：编码耗时 / 实际发送帧率 / 丢帧

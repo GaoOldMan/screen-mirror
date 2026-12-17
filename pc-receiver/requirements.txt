@@ -9,3 +9,5 @@ tkinterdnd2>=0.3
 sounddevice>=0.4
 # TLS 自签证书生成（可选：未安装时回退明文连接）
 cryptography>=42.0
+# H.264 解码（可选：未安装时手机自动回退 JPEG 路径）
+av>=14.0
