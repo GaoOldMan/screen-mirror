@@ -93,6 +93,13 @@
         android:layout_marginTop="12dp"
         android:text="开启电脑控制（无障碍）" />
 
+    <Button
+        android:id="@+id/btnViewPc"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="查看电脑画面（需电脑运行 sender.py）" />
+
     <TextView
         android:id="@+id/tvA11y"
         android:layout_width="wrap_content"

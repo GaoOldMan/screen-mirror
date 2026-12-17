@@ -26,6 +26,12 @@
             </intent-filter>
         </activity>
 
+        <!-- 查看电脑画面（PC 发送端模式的接收方），单屏显示无需授权 -->
+        <activity
+            android:name=".ViewActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
         <!-- foregroundServiceType="mediaProjection"：Android 14+ 必须显式声明，
              且必须在拿到用户屏幕录制授权后立即启动 -->
         <service

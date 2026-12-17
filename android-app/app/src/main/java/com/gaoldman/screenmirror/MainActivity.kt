@@ -83,6 +83,20 @@ class MainActivity : AppCompatActivity() {
         spPreset = findViewById(R.id.spPreset)
         tvLog.movementMethod = ScrollingMovementMethod()
 
+        // 查看电脑画面：直接用上方填的 IP（端口固定 9701）与配对码
+        findViewById<android.widget.Button>(R.id.btnViewPc).setOnClickListener {
+            val host = etHost.text.toString().trim()
+            if (host.isEmpty()) {
+                appendLog("请先填写电脑 IP 再查看电脑画面")
+                return@setOnClickListener
+            }
+            val intent = android.content.Intent(this, ViewActivity::class.java)
+                .putExtra(ViewActivity.EXTRA_HOST, host)
+                .putExtra(ViewActivity.EXTRA_PORT, 9701)
+                .putExtra(ViewActivity.EXTRA_PAIRING, etPairing.text.toString().trim())
+            startActivity(intent)
+        }
+
         // 画质档位下拉框：选项在代码里构造，避免额外维护一份 string-array 资源
         spPreset.adapter = ArrayAdapter(
             this, android.R.layout.simple_spinner_dropdown_item,
