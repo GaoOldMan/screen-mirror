@@ -1,4 +1,4 @@
-package com.example.screenmirror
+package com.gaoldman.screenmirror
 
 import android.util.Log
 import org.json.JSONObject

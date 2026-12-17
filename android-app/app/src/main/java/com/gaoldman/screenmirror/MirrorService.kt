@@ -1,4 +1,4 @@
-package com.example.screenmirror
+package com.gaoldman.screenmirror
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -57,7 +57,7 @@ class MirrorService : Service() {
         const val EXTRA_HOST = "host"
         const val EXTRA_PORT = "port"
         const val EXTRA_LONG_SIDE = "longSide" // 采集长边像素上限，0 = 原始分辨率
-        const val ACTION_STOP = "com.example.screenmirror.STOP"
+        const val ACTION_STOP = "com.gaoldman.screenmirror.STOP"
 
         /** 默认采集长边。1600 ≈ 727x1600（1440x3168 的机器），编码量约为原分辨率 1/4。 */
         const val DEFAULT_LONG_SIDE = 1600

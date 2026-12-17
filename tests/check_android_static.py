@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "android-app")
 SRC = os.path.join(ROOT, "app", "src", "main")
-PKG = "com.example.screenmirror"
+PKG = "com.gaoldman.screenmirror"
 NS = "{http://schemas.android.com/apk/res/android}"
 
 failures = []

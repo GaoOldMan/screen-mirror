@@ -1,4 +1,4 @@
-package com.example.screenmirror
+package com.gaoldman.screenmirror
 
 import android.Manifest
 import android.content.Context

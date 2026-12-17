@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace 'com.example.screenmirror'
+    namespace 'com.gaoldman.screenmirror'
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.example.screenmirror"
+        applicationId "com.gaoldman.screenmirror"
         minSdk 26          // Android 8.0
         targetSdk 34
         versionCode 9          // v1.3.0：无障碍三态显示 + 降级编码路径提速
