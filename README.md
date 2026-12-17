@@ -81,7 +81,7 @@ screen-mirror/
 │       ├── build.gradle
 │       └── src/main/
 │           ├── AndroidManifest.xml
-│           ├── java/com/example/screenmirror/
+│           ├── java/com/gaoldman/screenmirror/
 │           │   ├── MainActivity.kt      # 授权流程、UI、设备发现
 │           │   ├── MirrorService.kt     # 前台服务：采集+编码+推流
 │           │   └── StreamClient.kt      # TCP 客户端：组帧、重连、心跳
