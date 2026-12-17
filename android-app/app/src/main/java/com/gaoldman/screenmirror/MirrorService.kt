@@ -176,6 +176,7 @@ class MirrorService : Service() {
             startForegroundWithNotification()
             startProjection(resultCode, data, longSide)
             startStreaming(host, port)
+            startAudioCapture()
         } catch (e: Exception) {
             // 任何一步失败都写进 UI 日志，避免"点了没反应"这种无声失败
             Log.e(TAG, "启动投屏失败", e)
@@ -524,12 +525,75 @@ class MirrorService : Service() {
         }
     }
 
+    // ---------- 音频采集（API 29+，随 MediaProjection 授权附带） ----------
+
+    private var audioRecord: android.media.AudioRecord? = null
+    private var audioThread: Thread? = null
+
+    /**
+     * 采集系统音频（媒体播放声）并推给电脑端。
+     *
+     *  - AudioPlaybackCaptureConfiguration 绑定本次 MediaProjection 授权，
+     *    只捕 USAGE_MEDIA（视频/游戏/音乐），不会把通话、提示音传过去；
+     *  - 48kHz 单声道 16bit：说话人/视频语音足够，带宽只有 ~96KB/s；
+     *  - 静默失败：音频只是增强体验，任何异常都不应中断视频投屏。
+     */
+    private fun startAudioCapture() {
+        if (Build.VERSION.SDK_INT < 29) {
+            Log.i(TAG, "音频采集需要 Android 10+，跳过")
+            return
+        }
+        try {
+            val projection = projection ?: return
+            val captureCfg = android.media.projection.AudioPlaybackCaptureConfiguration.Builder(projection)
+                .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(android.media.AudioAttributes.USAGE_GAME)
+                .addMatchingUsage(android.media.AudioAttributes.USAGE_UNKNOWN)
+                .build()
+            val format = android.media.AudioFormat.Builder()
+                .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(48000)
+                .setChannelMask(android.media.AudioFormat.CHANNEL_IN_MONO)
+                .build()
+            val minBuf = android.media.AudioRecord.getMinBufferSize(
+                48000, android.media.AudioFormat.CHANNEL_IN_MONO,
+                android.media.AudioFormat.ENCODING_PCM_16BIT)
+            val record = android.media.AudioRecord.Builder()
+                .setAudioFormat(format)
+                .setBufferSizeInBytes((minBuf * 4).coerceAtLeast(8192))
+                .setAudioPlaybackCaptureConfig(captureCfg)
+                .build()
+            audioRecord = record
+            audioThread = Thread({
+                val buf = ByteArray(4800)   // 50ms @ 48k/16bit/mono
+                record.startRecording()
+                while (!Thread.currentThread().isInterrupted) {
+                    val n = record.read(buf, 0, buf.size)
+                    if (n > 0) streamClient?.sendAudio(buf.copyOf(n))
+                }
+            }, "sm-audio").apply { isDaemon = true; start() }
+            Log.i(TAG, "音频采集已启动 (48kHz mono 16bit)")
+        } catch (e: Exception) {
+            Log.w(TAG, "音频采集启动失败（不影响视频）: ${e.message}")
+            audioRecord = null
+        }
+    }
+
+    private fun stopAudioCapture() {
+        try { audioThread?.interrupt() } catch (_: Exception) {}
+        audioThread = null
+        try { audioRecord?.stop() } catch (_: Exception) {}
+        try { audioRecord?.release() } catch (_: Exception) {}
+        audioRecord = null
+    }
+
     private fun updateFrameInterval(fps: Int) {
         targetFps = fps.coerceIn(1, 120)
         minFrameIntervalNanos = 1_000_000_000L / targetFps
     }
 
     override fun onDestroy() {
+        stopAudioCapture()
         try { streamClient?.stop() } catch (_: Exception) {}
         if (clipListenerRegistered) {
             try {

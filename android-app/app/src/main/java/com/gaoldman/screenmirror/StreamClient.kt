@@ -58,6 +58,7 @@ class StreamClient(
         private const val T_STAT = 8
         private const val T_INPUT_ACK = 9
         private const val T_CLIP = 10
+        private const val T_AUDIO = 11
         private const val T_FILE_META = 12
         private const val T_FILE_DATA = 13
         private const val MAX_FRAME = 32 * 1024 * 1024
@@ -468,6 +469,24 @@ class StreamClient(
             "pdf" -> "application/pdf"; "zip" -> "application/zip"
             "txt" -> "text/plain"; "apk" -> "application/vnd.android.package-archive"
             else -> "application/octet-stream"
+        }
+    }
+
+    /**
+     * 发送一帧音频 PCM（采集线程调用，走 sendLock 与帧/心跳串行）。
+     *
+     * 音频写入与帧写入共用 sendLock：音频 20ms 一块（~1.9KB），锁开销可忽略；
+     * 发送失败静默——音频断了不该连累视频线程。
+     */
+    fun sendAudio(pcm: ByteArray) {
+        val o = writer ?: return
+        synchronized(sendLock) {
+            try {
+                writeMessage(o, T_AUDIO, pcm)
+                o.flush()
+            } catch (_: Exception) {
+                // 静默：音频链路失败不影响视频
+            }
         }
     }
 

@@ -19,7 +19,7 @@ import time
 from collections import deque
 
 from protocol import (
-    T_BYE, T_CLIP, T_CTRL, T_FILE_DATA, T_FILE_META, T_FRAME, T_HELLO,
+    T_AUDIO, T_BYE, T_CLIP, T_CTRL, T_FILE_DATA, T_FILE_META, T_FRAME, T_HELLO,
     T_HEARTBEAT, T_INPUT, T_INPUT_ACK, T_STAT, T_WELCOME,
     FILE_CHUNK_DELAY, FILE_CHUNK_SIZE, MAX_CLIP_SIZE,
     ProtocolError, StreamParser, pack, pack_json, parse_frame, unpack_json,
@@ -74,7 +74,8 @@ class MirrorServer:
     显示层通过 get_latest_frame() 轮询获取最新帧 (jpeg, latency_ms, fps)。
     """
 
-    def __init__(self, host="0.0.0.0", port=9700, on_status=None, service_name=None):
+    def __init__(self, host="0.0.0.0", port=9700, on_status=None, service_name=None,
+                 audio_enabled=True):
         self.host = host
         self.port = port
         self.on_status = on_status or (lambda s, d: None)
@@ -111,6 +112,8 @@ class MirrorServer:
         self._clip_note = None         # (方向描述, 摘要, 时刻)：display 轮询显示
         self._clip_thread = None
         self._file_note = None         # (文件名, 大小, 是否成功, 时刻)
+        self._audio_player = None      # AudioPlayer（sounddevice 未装/失败时为 None）
+        self._audio_enabled = audio_enabled
 
     # ---------- 对外接口 ----------
 
@@ -138,6 +141,17 @@ class MirrorServer:
         if clipboard_api.available():
             self._clip_thread = threading.Thread(target=self._clip_monitor, name="clip-sync", daemon=True)
             self._clip_thread.start()
+        if self._audio_enabled:
+            try:
+                from audio_player import AudioPlayer
+                player = AudioPlayer()
+                if player.start():
+                    self._audio_player = player
+                    self.on_status("listening", "%s:%d (audio on)" % (self._local_ip(), self.port))
+                else:
+                    print("[提示] 音频设备不可用，已跳过音频播放（仅视频投屏）")
+            except ImportError:
+                print("[提示] 未安装 sounddevice，已跳过音频播放；pip install sounddevice 启用")
         self.on_status("listening", "%s:%d" % (self._local_ip(), self.port))
         self._start_advertising()
 
@@ -192,6 +206,9 @@ class MirrorServer:
 
     def stop(self):
         self._stop.set()
+        if self._audio_player is not None:
+            self._audio_player.stop()
+            self._audio_player = None
         # 撤销 mDNS 广播
         if self._zc is not None:
             try:
@@ -644,6 +661,10 @@ class MirrorServer:
                         if clipboard_api.set_text(text):
                             self._clip_last_in = text
                             self._clip_note = ("手机 → 电脑", text[:40], time.time())
+                    elif msg_type == T_AUDIO:
+                        # 手机 -> 电脑 音频帧（PCM 16bit 单声道 48kHz）
+                        if self._audio_player is not None:
+                            self._audio_player.feed(payload)
                     elif msg_type == T_HEARTBEAT:
                         # 心跳：回显给对方，双向保活（走会话写锁，避免与 CTRL 交错）
                         try:
