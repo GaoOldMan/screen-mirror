@@ -108,6 +108,12 @@ screen-mirror/
 | 断连重试 | 手机端指数退避自动重连（1s→2s→4s→…上限 10s）；PC 端连接断开自动回到等待状态 |
 | 常见异常 | 半包/粘包（协议带长度）、超大帧保护、发送积压丢帧（保实时）、防火墙/端口占用提示 |
 | 反向控制（鼠标操作手机） | 新增 `T_INPUT` 消息 + 手机端 `MirrorAccessibilityService`（dispatchGesture 注入）；PC `display.py` 鼠标回调（单击/拖动/右键/滚轮） |
+| 双向剪贴板同步 (v1.4) | `T_CLIP` 消息；PC 监控剪贴板自动外发，Android ClipboardManager 写入（Android 10+ 后台读剪贴板受系统限制，手机→PC 方向需 App 前台） |
+| 文件传输 PC→手机 (v1.4) | `T_FILE_META/DATA` 分块传输 + 拖拽悬浮窗（tkinterdnd2）；手机端存 Download/ScreenMirror（MediaStore） |
+| 音频同步投屏 (v1.4) | Android 10+ `AudioPlaybackCapture` 抓 PCM 48kHz 单声道 → `T_AUDIO` → PC sounddevice 播放（150ms 缓冲上限保声画同步） |
+| H.264 硬编码 (v1.4) | 握手协商 `codec`；VirtualDisplay 直渲 MediaCodec input surface（8Mbps，GPU 零拷贝）；PC PyAV 流式解码；电脑不支持时自动回退 JPEG |
+| TLS 加密 + 配对码 (v1.4) | PC 自签证书 + `SSLServerSocket`；手机输入电脑显示的 6 位配对码才可连接（`--no-auth` 关闭）；防同网未授权查看/控制 |
+| 查看电脑画面 (v1.4) | PC 运行 `sender.py`（屏幕 → 手机），手机 App「查看电脑画面」模式收帧显示 + 点按/滑动反向控制 PC（pyautogui） |
 | 性能优化（v1.2） | 采集分辨率长边缩放、收发线程分离、`TCP_NODELAY`、整帧单次 write、帧号去重、p50/p95 统计；详见 [`docs/performance.md`](docs/performance.md) |
 
 ## 五、快速开始
