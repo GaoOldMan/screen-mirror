@@ -3,3 +3,5 @@ numpy>=1.24
 zeroconf>=0.130
 # OSD / 占位页的中文渲染（cv2.putText 只支持 ASCII，中文会变问号）
 pillow>=9.0
+# 文件拖拽悬浮窗（可选：未安装时拖拽功能禁用，投屏不受影响）
+tkinterdnd2>=0.3

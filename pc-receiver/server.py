@@ -19,9 +19,9 @@ import time
 from collections import deque
 
 from protocol import (
-    T_BYE, T_CLIP, T_CTRL, T_FRAME, T_HELLO, T_HEARTBEAT, T_INPUT, T_INPUT_ACK,
-    T_STAT, T_WELCOME,
-    MAX_CLIP_SIZE,
+    T_BYE, T_CLIP, T_CTRL, T_FILE_DATA, T_FILE_META, T_FRAME, T_HELLO,
+    T_HEARTBEAT, T_INPUT, T_INPUT_ACK, T_STAT, T_WELCOME,
+    FILE_CHUNK_DELAY, FILE_CHUNK_SIZE, MAX_CLIP_SIZE,
     ProtocolError, StreamParser, pack, pack_json, parse_frame, unpack_json,
 )
 import clipboard as clipboard_api
@@ -110,6 +110,7 @@ class MirrorServer:
         self._clip_last_in = None      # 最近一次从手机收到的文本（防回环）
         self._clip_note = None         # (方向描述, 摘要, 时刻)：display 轮询显示
         self._clip_thread = None
+        self._file_note = None         # (文件名, 大小, 是否成功, 时刻)
 
     # ---------- 对外接口 ----------
 
@@ -376,6 +377,48 @@ class MirrorServer:
     def clip_note(self):
         """最近一次剪贴板同步 (方向, 文本摘要, 时刻)；无则为 None。display 轮询显示。"""
         return self._clip_note
+
+    # ---------- 文件传输（电脑 -> 手机） ----------
+
+    def send_file(self, path: str):
+        """把本地文件发给手机（T_FILE_META + 分块 T_FILE_DATA）。
+
+        分块发送并逐块限速：文件块与投屏帧共用一条 TCP，若一口气写完，
+        60fps 的画面会饿死几秒；5ms/64KB（≈12MB/s）足以快速传完且不卡画面。
+        返回 (是否成功, 提示文本)。
+        """
+        try:
+            size = os.path.getsize(path)
+        except OSError as e:
+            return False, "读不到文件: %s" % e
+        if size <= 0:
+            return False, "空文件"
+        name = os.path.basename(path)
+        with self._lock:
+            c = self._client
+        if c is None:
+            return False, "手机未连接"
+        try:
+            c.send(pack_json(T_FILE_META, {"name": name, "size": size}))
+            sent = 0
+            with open(path, "rb") as f:
+                while True:
+                    chunk = f.read(FILE_CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    c.send(pack(T_FILE_DATA, chunk))
+                    sent += len(chunk)
+                    time.sleep(FILE_CHUNK_DELAY)
+            ok = sent == size
+            self._file_note = (name, size, ok, time.time())
+            return ok, ("%d 字节已发送" % sent if ok else "发送中断")
+        except OSError as e:
+            self._file_note = (name, size, False, time.time())
+            return False, "发送失败: %s" % e
+
+    def file_note(self):
+        """最近一次文件传输 (文件名, 大小, 是否成功, 时刻)；无则为 None。"""
+        return self._file_note
 
     def _clip_monitor(self):
         """PC 剪贴板监控线程：序列号变化即把新文本同步到手机。

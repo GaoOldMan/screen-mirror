@@ -29,16 +29,20 @@ T_CLIP = 0x0A       # 双向        剪贴板文本同步。payload = UTF-8 文�
                     #            手机收到 => 写入手机剪贴板；电脑收到 => 写入电脑剪贴板。
                     #            老版本两端都会忽略未知类型，向前兼容
 T_AUDIO = 0x0B      # 手机->电脑  音频帧（预留，见 v1.4）
-T_FILE = 0x0C       # 电脑->手机  文件传输（预留，见 v1.4）
+T_FILE_META = 0x0C  # 电脑->手机  文件传输开始：JSON {"name":"a.png","size":12345}
+T_FILE_DATA = 0x0D  # 电脑->手机  文件数据块：原始字节，按序拼接；收满 size 即完成
 
 MAX_FRAME_SIZE = 32 * 1024 * 1024  # 32MB 超大帧保护
 MAX_CLIP_SIZE = 4 * 1024 * 1024    # 剪贴板单条 4MB 上限
+FILE_CHUNK_SIZE = 64 * 1024        # 文件传输每块 64KB（块间限速避免饿死投屏帧）
+FILE_CHUNK_DELAY = 0.005           # 每块间隔 5ms（≈12MB/s 上限，足够又不妨碍投屏）
 FRAME_TS_SIZE = 8  # FRAME payload 前缀：采集时间戳 ms（大端 uint64）
 
 TYPE_NAMES = {
     T_HELLO: "HELLO", T_WELCOME: "WELCOME", T_HEARTBEAT: "HEARTBEAT",
     T_FRAME: "FRAME", T_CTRL: "CTRL", T_BYE: "BYE", T_INPUT: "INPUT", T_STAT: "STAT",
-    T_INPUT_ACK: "INPUT_ACK", T_CLIP: "CLIP", T_AUDIO: "AUDIO", T_FILE: "FILE",
+    T_INPUT_ACK: "INPUT_ACK", T_CLIP: "CLIP", T_AUDIO: "AUDIO",
+    T_FILE_META: "FILE_META", T_FILE_DATA: "FILE_DATA",
 }
 
 

@@ -311,6 +311,7 @@ class DisplayWindow:
         cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
         cv2.resizeWindow(self.window_name, 540, 900)
         cv2.setMouseCallback(self.window_name, self._on_mouse)
+        self._start_filedrop()
         placeholder = None
         try:
             while True:
@@ -621,6 +622,25 @@ class DisplayWindow:
             if 0.0 <= nx2 <= 1.0 and 0.0 <= ny2 <= 1.0:
                 return nx2, ny2
         return None, None
+
+    def _start_filedrop(self):
+        """启动文件拖拽悬浮窗（后台线程；未装 tkinterdnd2 时只打提示）。"""
+        try:
+            import filedrop
+            send = getattr(self.server, "send_file", None)
+            if send is None:
+                return
+
+            def on_file(path):
+                ok, msg = send(path)
+                log_async("[文件] %s -> %s" % (os.path.basename(path),
+                                               ("成功, " + msg) if ok else msg))
+
+            filedrop.DropWindow(on_file)
+            if not filedrop.available():
+                log_async("[文件] 未安装 tkinterdnd2，拖拽不可用；pip install tkinterdnd2 后重启")
+        except Exception as e:
+            log_async("[文件] 拖拽窗口启动失败: %s" % e)
 
     def _ctrl_feedback(self, action, ok):
         """记录一次控制指令的结果，供 OSD 做即时反馈（不发 print、不阻塞）。

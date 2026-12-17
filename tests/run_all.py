@@ -16,6 +16,7 @@ SUITES = [
     ("反向控制测试", "test_input.py"),
     ("健壮性测试", "test_robustness.py"),
     ("双向剪贴板测试", "test_clip.py"),
+    ("文件传输测试", "test_file.py"),
     ("设备发现测试", "test_discovery.py"),
     ("前置检查测试", "test_preflight.py"),
     ("性能基准", "test_perf.py"),

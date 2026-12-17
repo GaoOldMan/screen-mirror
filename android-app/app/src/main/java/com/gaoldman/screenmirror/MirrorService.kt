@@ -503,6 +503,10 @@ class MirrorService : Service() {
                 if (quality > 0) jpegQuality = quality
             },
             onClipReceived = { text -> applyClipFromPc(text) },
+            onFileEvent = { name, done, msg ->
+                runOnUiThreadCompat { statusListener?.invoke("$name: $msg") }
+            },
+            appContext = applicationContext,
         )
         streamClient = client
         registerClipListener()

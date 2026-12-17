@@ -41,6 +41,8 @@ class StreamClient(
     private val onStatus: (String) -> Unit,
     private val onQualityChanged: (fps: Int, quality: Int) -> Unit,
     private val onClipReceived: ((String) -> Unit)? = null,   // 电脑 -> 手机 剪贴板文本
+    private val onFileEvent: ((name: String, done: Boolean, msg: String) -> Unit)? = null,
+    private val appContext: android.content.Context? = null,  // 文件落盘用（MediaStore）
 ) {
     companion object {
         private const val TAG = "StreamClient"
@@ -56,6 +58,8 @@ class StreamClient(
         private const val T_STAT = 8
         private const val T_INPUT_ACK = 9
         private const val T_CLIP = 10
+        private const val T_FILE_META = 12
+        private const val T_FILE_DATA = 13
         private const val MAX_FRAME = 32 * 1024 * 1024
         private const val HEADER_SIZE = 10
         private const val FRAME_TS_SIZE = 8
@@ -268,6 +272,8 @@ class StreamClient(
                             val text = String(payload, Charsets.UTF_8)
                             onClipReceived?.invoke(text)
                         }
+                        T_FILE_META -> beginFile(String(payload, Charsets.UTF_8))
+                        T_FILE_DATA -> writeFileChunk(payload)
                         T_BYE -> throw IOException("服务端主动断开")
                         else -> Log.w(TAG, "未知消息类型 $t")
                     }
@@ -376,6 +382,92 @@ class StreamClient(
             }
         } catch (_: Exception) {
             // 线程池已关闭（正在停止）：忽略
+        }
+    }
+
+    // ---------------- 文件接收（电脑 -> 手机，跑在收流线程） ----------------
+
+    private var fileOut: java.io.OutputStream? = null
+    private var fileName: String? = null
+    private var fileRemain: Long = 0L
+    private var fileUri: android.net.Uri? = null   // MediaStore 条目（API 29+，失败后可删除）
+
+    private fun beginFile(json: String) {
+        val ctx = appContext
+        if (ctx == null) {
+            onFileEvent?.invoke("?", false, "无法保存文件")
+            return
+        }
+        val obj = JSONObject(json)
+        val name = (obj.optString("name", "file.bin"))
+            .replace(Regex("[\\\\/:*?\"<>|]"), "_")      // 文件名消毒
+        val size = obj.optLong("size", -1L)
+        if (size <= 0) {
+            onFileEvent?.invoke(name, false, "文件大小异常")
+            return
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, guessMime(name))
+                }
+                val uri = ctx.contentResolver.insert(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri == null) throw java.io.IOException("MediaStore 创建失败")
+                fileUri = uri
+                fileOut = ctx.contentResolver.openOutputStream(uri)
+            } else {
+                val dir = java.io.File(ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS),
+                    "ScreenMirror").apply { mkdirs() }
+                fileOut = java.io.FileOutputStream(java.io.File(dir, name))
+            }
+            fileName = name
+            fileRemain = size
+            setStatus("接收文件: $name")
+        } catch (e: Exception) {
+            abortFile()
+            onFileEvent?.invoke(name, false, "打开文件失败: ${e.message}")
+        }
+    }
+
+    private fun writeFileChunk(payload: ByteArray) {
+        val out = fileOut ?: return          // 没有进行中的文件：忽略孤儿数据块
+        try {
+            out.write(payload)
+            fileRemain -= payload.size
+            if (fileRemain <= 0) {
+                out.close()
+                fileOut = null
+                val name = fileName ?: "file"
+                fileName = null
+                fileUri = null
+                onFileEvent?.invoke(name, true, "已保存到 Download/ScreenMirror")
+            }
+        } catch (e: Exception) {
+            abortFile()
+            onFileEvent?.invoke(fileName ?: "?", false, "写入失败: ${e.message}")
+        }
+    }
+
+    private fun abortFile() {
+        try { fileOut?.close() } catch (_: Exception) {}
+        fileOut = null
+        fileUri?.let { uri ->
+            try { appContext?.contentResolver?.delete(uri, null, null) } catch (_: Exception) {}
+        }
+        fileUri = null
+        fileName = null
+    }
+
+    private fun guessMime(name: String): String {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return when (ext) {
+            "png" -> "image/png"; "jpg", "jpeg" -> "image/jpeg"; "gif" -> "image/gif"
+            "mp4" -> "video/mp4"; "mp3" -> "audio/mpeg"; "wav" -> "audio/wav"
+            "pdf" -> "application/pdf"; "zip" -> "application/zip"
+            "txt" -> "text/plain"; "apk" -> "application/vnd.android.package-archive"
+            else -> "application/octet-stream"
         }
     }
 
