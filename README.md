@@ -1,5 +1,9 @@
 # ScreenMirror —— 手机屏幕实时投屏到电脑
 
+[![CI](https://github.com/GaoOldMan/screen-mirror/actions/workflows/ci.yml/badge.svg)](https://github.com/GaoOldMan/screen-mirror/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux-blue)
+
 一套自研的「手机发起投屏 + 电脑接收显示」实时投屏方案：
 
 - **手机端**：Android App（Kotlin），基于 MediaProjection 抓取屏幕，JPEG 编码后经 TCP 推流；
