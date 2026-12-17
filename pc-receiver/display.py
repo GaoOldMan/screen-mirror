@@ -749,6 +749,11 @@ class DisplayWindow:
         else:
             lines.append(("手机端连接电脑 IP 后即可开始投屏", 18, (120, 120, 120),
                           "Connect your phone to this PC's IP to start mirroring"))
+        # 配对码：等待连接时大字号显示，方便对照输入
+        code = getattr(self.server, "pairing_code", None)
+        if code and self._status == "listening":
+            lines.append(("配对码: %s   （手机端输入此码后连接）" % code, 26, (180, 30, 30),
+                          "Pairing code: %s" % code))
         lines.append(("按键: q 退出   +/- 调整画质   f 切换帧率(10/15/20/30/60)", 18, (120, 120, 120),
                       "Keys: q quit   +/- quality   f frame rate"))
         y = 210

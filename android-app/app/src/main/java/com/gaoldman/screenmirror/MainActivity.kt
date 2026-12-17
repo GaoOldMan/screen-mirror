@@ -45,6 +45,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var etHost: EditText
     private lateinit var etPort: EditText
+    private lateinit var etPairing: EditText
     private lateinit var btnStart: Button
     private lateinit var btnStop: Button
     private lateinit var tvStatus: TextView
@@ -71,6 +72,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
         etHost = findViewById(R.id.etHost)
         etPort = findViewById(R.id.etPort)
+        etPairing = findViewById(R.id.etPairing)
         btnStart = findViewById(R.id.btnStart)
         btnStop = findViewById(R.id.btnStop)
         tvStatus = findViewById(R.id.tvStatus)
@@ -257,6 +259,7 @@ class MainActivity : AppCompatActivity() {
     private fun requestProjection(host: String, port: Int) {
         // 先记录目标地址，再拉授权页（避免回调早于赋值）
         pendingHost = host; pendingPort = port
+        pendingPairing = etPairing.text.toString().trim().takeIf { it.isNotEmpty() }
         try {
             val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             appendLog("③ 拉起屏幕录制授权界面...")
@@ -270,6 +273,7 @@ class MainActivity : AppCompatActivity() {
 
     private var pendingHost: String = ""
     private var pendingPort: Int = 9700
+    private var pendingPairing: String? = null
 
     /** 通知权限只弹一次；用户拒绝后不再循环申请，直接继续投屏流程。 */
     private var notificationAsked = false
@@ -287,6 +291,7 @@ class MainActivity : AppCompatActivity() {
                     .putExtra(MirrorService.EXTRA_HOST, pendingHost)
                     .putExtra(MirrorService.EXTRA_PORT, pendingPort)
                     .putExtra(MirrorService.EXTRA_LONG_SIDE, longSide)
+                    .putExtra(MirrorService.EXTRA_PAIRING, pendingPairing)
                 ContextCompat.startForegroundService(this, svc)
                 tvStatus.text = "连接中..."
                 appendLog("已获屏幕授权，开始投屏到 $pendingHost:$pendingPort（长边 ${if (longSide > 0) longSide else "原始"}）")

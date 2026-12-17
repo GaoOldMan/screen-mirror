@@ -58,6 +58,7 @@ class MirrorService : Service() {
         const val EXTRA_DATA = "data"          // Intent(grant result)
         const val EXTRA_HOST = "host"
         const val EXTRA_PORT = "port"
+        const val EXTRA_PAIRING = "pairing_code"
         const val EXTRA_LONG_SIDE = "longSide" // 采集长边像素上限，0 = 原始分辨率
         const val ACTION_STOP = "com.gaoldman.screenmirror.STOP"
 
@@ -118,6 +119,9 @@ class MirrorService : Service() {
     private var clipLastFromPc: String? = null   // 刚从电脑收到并写入手机的文本（防回环）
     private var clipListenerRegistered = false
 
+    /** 本轮投屏使用的配对码；非空 = 电脑端 TLS + 鉴权。 */
+    @Volatile private var pendingPairingCode: String? = null
+
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         sendClipboardToPc()
     }
@@ -166,12 +170,14 @@ class MirrorService : Service() {
         val host = intent?.getStringExtra(EXTRA_HOST)
         val port = intent?.getIntExtra(EXTRA_PORT, 9700) ?: 9700
         val longSide = intent?.getIntExtra(EXTRA_LONG_SIDE, DEFAULT_LONG_SIDE) ?: DEFAULT_LONG_SIDE
+        val pairingCode = intent?.getStringExtra(EXTRA_PAIRING)?.takeIf { it.isNotBlank() }
         if (data == null || resultCode == Int.MIN_VALUE || host.isNullOrBlank()) {
             Log.e(TAG, "缺少授权结果或目标地址，服务退出")
             stopSelf()
             return START_NOT_STICKY
         }
 
+        pendingPairingCode = pairingCode
         try {
             startForegroundWithNotification()
             startProjection(resultCode, data, longSide)
@@ -508,6 +514,7 @@ class MirrorService : Service() {
                 runOnUiThreadCompat { statusListener?.invoke("$name: $msg") }
             },
             appContext = applicationContext,
+            pairingCode = pendingPairingCode,
         )
         streamClient = client
         registerClipListener()

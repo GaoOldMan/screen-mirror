@@ -43,6 +43,7 @@ class StreamClient(
     private val onClipReceived: ((String) -> Unit)? = null,   // 电脑 -> 手机 剪贴板文本
     private val onFileEvent: ((name: String, done: Boolean, msg: String) -> Unit)? = null,
     private val appContext: android.content.Context? = null,  // 文件落盘用（MediaStore）
+    private val pairingCode: String? = null,                  // 配对码（电脑端开启鉴权时必填）
 ) {
     companion object {
         private const val TAG = "StreamClient"
@@ -174,7 +175,26 @@ class StreamClient(
     private fun sendLoop() {
         var backoff = 1000L
         while (!stopFlag.get()) {
-            val s = Socket()
+            var raw: Socket = Socket()
+            // 电脑端开启配对码 = 同时启用 TLS：手机端用「信任自签证书」的 SSLSocket 包装。
+            // 证书本身不做校验（自签），真正的安全来自配对码 + 局域网信任边界。
+            if (pairingCode != null) {
+                try {
+                    val tm = object : javax.net.ssl.X509TrustManager {
+                        override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>?, authType: String?) {}
+                        override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>?, authType: String?) {}
+                        override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
+                    }
+                    val ctx = javax.net.ssl.SSLContext.getInstance("TLS")
+                    ctx.init(null, arrayOf<javax.net.ssl.TrustManager>(tm), null)
+                    val factory = ctx.socketFactory
+                    raw = factory.createSocket() as Socket
+                } catch (e: Exception) {
+                    Log.w(TAG, "TLS 初始化失败，退回明文: ${e.message}")
+                    raw = Socket()
+                }
+            }
+            val s = raw
             sock = s
             try {
                 setStatus("连接 $host:$port ...")
@@ -226,6 +246,7 @@ class StreamClient(
             put("fps", 60)
             put("quality", 90)
             put("ts", System.currentTimeMillis())
+            if (pairingCode != null) put("code", pairingCode)
         }
         // 必须立即 flush：小缓冲下也要显式刷出，否则电脑端可能等不到 HELLO 而握手超时
         synchronized(sendLock) {

@@ -13,6 +13,7 @@ import json
 import os
 import queue
 import socket
+import ssl
 import sys
 import threading
 import time
@@ -75,7 +76,7 @@ class MirrorServer:
     """
 
     def __init__(self, host="0.0.0.0", port=9700, on_status=None, service_name=None,
-                 audio_enabled=True):
+                 audio_enabled=True, pairing_code=None):
         self.host = host
         self.port = port
         self.on_status = on_status or (lambda s, d: None)
@@ -114,6 +115,9 @@ class MirrorServer:
         self._file_note = None         # (文件名, 大小, 是否成功, 时刻)
         self._audio_player = None      # AudioPlayer（sounddevice 未装/失败时为 None）
         self._audio_enabled = audio_enabled
+        # 配对码鉴权：非 None 时手机必须在 HELLO 里带上相同码值才能投屏
+        self.pairing_code = pairing_code
+        self._tls_ctx = None
 
     # ---------- 对外接口 ----------
 
@@ -134,6 +138,15 @@ class MirrorServer:
             ) from e
         self._sock.listen(2)
         self._sock.settimeout(0.5)
+        # TLS：证书生成失败时退回明文（老手机端仍可用）
+        if self.pairing_code:
+            import tls_cert
+            paths = tls_cert.get_or_create_cert()
+            if paths:
+                import ssl
+                ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                ctx.load_cert_chain(*paths)
+                self._tls_ctx = ctx
         self._accept_thread = threading.Thread(target=self._accept_loop, name="accept", daemon=True)
         self._accept_thread.start()
         self._input_thread = threading.Thread(target=self._input_loop, name="ctrl-send", daemon=True)
@@ -527,6 +540,14 @@ class MirrorServer:
                 continue
             except OSError:
                 break
+            # TLS 包装：失败（证书无效/对端不是 TLS）直接断开
+            if self._tls_ctx is not None:
+                try:
+                    sock = self._tls_ctx.wrap_socket(sock, server_side=True)
+                except (ssl.SSLError, OSError):
+                    try: sock.close()
+                    except OSError: pass
+                    continue
             with self._lock:
                 old = self._client
             if old is not None:
@@ -599,6 +620,15 @@ class MirrorServer:
                 for msg_type, payload in parser.feed(data):
                     if msg_type == T_HELLO:
                         info = unpack_json(payload)
+                        # 配对码校验：码错/未带码一律拒绝（防同网未授权设备）
+                        if self.pairing_code:
+                            import tls_cert
+                            if not tls_cert.verify_code(info.get("code"), self.pairing_code):
+                                try:
+                                    session.send(pack(T_BYE, b"auth failed"))
+                                except OSError:
+                                    pass
+                                raise ConnectionError("配对码错误或未输入")
                         handshaked = True
                         session.device = info.get("device", "unknown")
                         session.width = info.get("w", 0)

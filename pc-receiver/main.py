@@ -19,14 +19,19 @@ def main():
                     help="JPEG 画质 30-95，默认 90（高画质）")
     ap.add_argument("--fps", type=int, default=60,
                     help="期望帧率 1-60，默认 60（最高档；网络吃不住时按 f 降档）")
+    ap.add_argument("--no-auth", action="store_true",
+                    help="关闭配对码鉴权与 TLS 加密（老手机端兼容；不建议公网/办公网使用）")
     args = ap.parse_args()
 
     from server import MirrorServer
+    import tls_cert
 
     def on_status(status, detail):
         print("[状态] %s | %s" % (status, detail))
 
-    server = MirrorServer(host=args.host, port=args.port, on_status=on_status)
+    pairing_code = None if args.no_auth else tls_cert.new_pairing_code()
+    server = MirrorServer(host=args.host, port=args.port, on_status=on_status,
+                          pairing_code=pairing_code)
     # 命令行指定的画质/帧率作为初始值，握手时下发给手机
     server.set_quality(args.quality)
     server.set_fps(args.fps)
@@ -47,6 +52,9 @@ def main():
             print("       若第一个连不上，换下面几个试；端口 %d" % args.port)
     else:
         print("[提示] 未探测到局域网地址，请用 ipconfig 查看本机 IP，端口 %d" % args.port)
+
+    if pairing_code:
+        print("[安全] 配对码 %s —— 手机端首次连接请输入此码；已启用 TLS 加密" % pairing_code)
 
     if args.headless:
         # 无窗口：轮询帧并统计，Ctrl+C 退出

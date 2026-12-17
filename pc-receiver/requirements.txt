@@ -7,3 +7,5 @@ pillow>=9.0
 tkinterdnd2>=0.3
 # 音频播放（可选：未安装时静音投屏，视频不受影响）
 sounddevice>=0.4
+# TLS 自签证书生成（可选：未安装时回退明文连接）
+cryptography>=42.0
