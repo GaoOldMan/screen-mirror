@@ -22,6 +22,7 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 import java.security.cert.X509Certificate
 import kotlin.concurrent.thread
+import kotlin.math.min
 
 /**
  * 查看电脑画面（PC 发送端模式）：

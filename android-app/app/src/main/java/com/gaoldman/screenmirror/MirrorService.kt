@@ -573,7 +573,7 @@ class MirrorService : Service() {
             encoderThread = Thread({ encoderLoop(enc) }, "sm-h264enc").apply {
                 isDaemon = true; start()
             }
-            Log.i(TAG, "H.264 硬编码已启用 (%dx%d @8Mbps)", captureW, captureH)
+            Log.i(TAG, "H.264 硬编码已启用 (${captureW}x${captureH} @8Mbps)")
             statsListener?.invoke("已切换 H.264 硬编码 (8Mbps)")
         } catch (e: Exception) {
             // 编码器创建失败：保持 JPEG 路径（ImageReader 还活着，采集继续）
@@ -600,7 +600,7 @@ class MirrorService : Service() {
                         buf.position(info.offset)
                         buf.get(data)
                         enc.releaseOutputBuffer(idx, false)
-                        if (info.flags and android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0L) {
+                        if (info.flags and android.media.MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
                             // SPS/PPS：缓存起来，每个关键帧前都带（丢包后画面才能自愈）
                             encoderConfig = data
                             streamClient?.enqueue(StreamClient.Frame(
@@ -609,7 +609,7 @@ class MirrorService : Service() {
                         }
                         if (info.size <= 0) continue
                         val payload: ByteArray =
-                            if (info.flags and android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME != 0L && encoderConfig != null)
+                            if (info.flags and android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME != 0 && encoderConfig != null)
                                 encoderConfig!! + data       // 关键帧前置 SPS/PPS
                             else data
                         streamClient?.enqueue(StreamClient.Frame(
@@ -634,7 +634,8 @@ class MirrorService : Service() {
         encoder = null
     }
 
-    // ---------- 音频采集（API 29+，随 MediaProjection 授权附带） ----------    private var audioRecord: android.media.AudioRecord? = null
+    // ---------- 音频采集（API 29+，随 MediaProjection 授权附带） ----------
+    private var audioRecord: android.media.AudioRecord? = null
     private var audioThread: Thread? = null
 
     /**
@@ -652,7 +653,7 @@ class MirrorService : Service() {
         }
         try {
             val projection = projection ?: return
-            val captureCfg = android.media.projection.AudioPlaybackCaptureConfiguration.Builder(projection)
+            val captureCfg = android.media.AudioPlaybackCaptureConfiguration.Builder(projection)
                 .addMatchingUsage(android.media.AudioAttributes.USAGE_MEDIA)
                 .addMatchingUsage(android.media.AudioAttributes.USAGE_GAME)
                 .addMatchingUsage(android.media.AudioAttributes.USAGE_UNKNOWN)
