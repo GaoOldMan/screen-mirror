@@ -26,7 +26,7 @@ ROOT = os.environ.get("SM_PACK_ROOT", r"D:\ScreenMirrorBuild\pcpack")
 DIST_APP = os.path.join(ROOT, "dist", "ScreenMirror")
 PAYLOAD = os.path.join(ROOT, "payload")
 OUT_DIR = os.path.join(ROOT, "out")
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 
 def die(msg):
