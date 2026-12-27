@@ -1,5 +1,38 @@
 # 更新日志
 
+## v1.4.0（2026-12-17）H.264 硬编码 + 音频同步 + 双向剪贴板 + 文件互传 + TLS 配对码 + 查看电脑
+
+**versionCode 10 / versionName 1.4.0；手机端包名 `com.gaoldman`（1.3.0 为 `com.example`）**
+
+### 新增
+
+| 功能 | 说明 |
+|---|---|
+| H.264 硬编码 | 手机端 VirtualDisplay 直渲 MediaCodec 输入 surface（8 Mbps，GPU 零拷贝），电脑端 PyAV 流式解码；电脑缺 PyAV / 不支持时自动回退 JPEG |
+| 音频同步 | Android 10+ `AudioPlaybackCapture` 抓 PCM 48kHz 单声道 → `T_AUDIO` → 电脑 sounddevice 播放（150ms 缓冲上限保持声画同步） |
+| 双向剪贴板 | 电脑复制 → 手机可粘贴；手机复制 → 电脑可粘贴（手机端需 App 在前台）；`T_CLIP` 消息 |
+| 文件传输 | 把文件拖进电脑投屏窗口悬浮框（tkinterdnd2）→ 分块传给手机 → 存到手机 `Download/ScreenMirror`（MediaStore） |
+| TLS 加密 + 配对码 | 电脑自签证书 + `SSLServerSocket`，电脑窗口显示 6 位配对码，手机输入相同配对码才能连接（`--no-auth` 可关闭） |
+| 查看电脑画面 | 电脑运行 `sender.py` 把屏幕发给手机，手机 App「查看电脑画面」显示并可用点按/滑动反向控制电脑（pyautogui） |
+
+### 电脑端安装包
+
+- 重建为 `ScreenMirror-Setup-1.4.0.exe`（约 115 MB），内置全部新依赖：av、cryptography、sounddevice、tkinterdnd2、pyautogui，不再排除 tkinter；venv 用 Python 3.15 重建
+- 支持直接覆盖安装 1.3.0
+
+### 升级注意
+
+- 手机端 1.4.0 与 1.3.0 包名不同，是全新应用：**先卸载旧版 1.3.0，再安装 1.4.0**；以后版本可正常覆盖
+- 首次打开需重新授权录屏权限与无障碍服务
+
+### 发布资产（GitHub Release v1.4.0）
+
+| 文件 | 大小 | SHA-256 |
+|---|---|---|
+| `ScreenMirror-Setup-1.4.0.exe` | 120,475,648 字节 | `9b9844be8138aee61d3958f9b5d559e2a8076121cdac6e057a0a4cef151bf0bb` |
+| `ScreenMirror-1.4.0.apk` | 5,586,560 字节 | `3ad3b4275e5bb2839aef38859c17587e1b599be27de9c95bd9d2ae8e053f9f66` |
+| `ScreenMirror-1.4.0-Package.zip` | 125,063,637 字节 | `8fbd072f9927692ded40f73af1755dea08a1f65219d4ce3e22110a6f1be391fe` |
+
 ## PC 端界面（2026-11-29）等比缩放居中，不再被拉伸
 
 **只改电脑端，手机 APK 不用动**

@@ -6,27 +6,30 @@
 
 一套自研的「手机发起投屏 + 电脑接收显示」实时投屏方案：
 
-- **手机端**：Android App（Kotlin），基于 MediaProjection 抓取屏幕，JPEG 编码后经 TCP 推流；
-- **电脑端**：Python 接收程序，OpenCV 窗口实时显示，支持画质/帧率动态调节、延迟统计、断连提示。
+- **手机端**：Android App（Kotlin），基于 MediaProjection 抓取屏幕，JPEG / H.264（v1.4）编码后经 TCP 推流；
+- **电脑端**：Python 接收程序，OpenCV 窗口实时显示，支持画质/帧率动态调节、延迟统计、断连提示；v1.4 起支持音频播放、双向剪贴板、拖拽传文件、TLS 配对码与「查看电脑」。
 
 ## 零、怎么下载、三步上手（只想用的看这里）
 
 **你需要**：一台 Android 8.0 及以上的手机 + 一台电脑，两者连**同一个 Wi-Fi**。
 
-**第 1 步 · 下载（都在 [Releases · v1.3.0](https://github.com/GaoOldMan/screen-mirror/releases/tag/v1.3.0) 页面里）**
+**第 1 步 · 下载（都在 [Releases · v1.4.0](https://github.com/GaoOldMan/screen-mirror/releases/tag/v1.4.0) 页面里）**
 
 | 装在哪 | 下载文件 | 说明 |
 |---|---|---|
-| 电脑（Windows 10/11 64 位） | [ScreenMirror-Setup-1.3.0.exe](https://github.com/GaoOldMan/screen-mirror/releases/download/v1.3.0/ScreenMirror-Setup-1.3.0.exe) | 双击安装，**不需要装 Python**；装完桌面会有「手机投屏(接收端)」快捷方式 |
-| 手机（Android 8.0+） | [ScreenMirror-1.3.0.apk](https://github.com/GaoOldMan/screen-mirror/releases/download/v1.3.0/ScreenMirror-1.3.0.apk) | 传到手机上点开安装（需允许「安装未知来源应用」） |
+| 电脑（Windows 10/11 64 位） | [ScreenMirror-Setup-1.4.0.exe](https://github.com/GaoOldMan/screen-mirror/releases/download/v1.4.0/ScreenMirror-Setup-1.4.0.exe) | 双击安装，**不需要装 Python**（已内置全部新依赖）；装完桌面会有「手机投屏(接收端)」快捷方式 |
+| 手机（Android 8.0+） | [ScreenMirror-1.4.0.apk](https://github.com/GaoOldMan/screen-mirror/releases/download/v1.4.0/ScreenMirror-1.4.0.apk) | 传到手机上点开安装（需允许「安装未知来源应用」） |
+| 打包下载 | [ScreenMirror-1.4.0-Package.zip](https://github.com/GaoOldMan/screen-mirror/releases/download/v1.4.0/ScreenMirror-1.4.0-Package.zip) | 上面两个文件 + `使用说明.txt` 打成一个压缩包 |
 
-**第 2 步 · 启动电脑端**：双击桌面的「手机投屏(接收端)」→ 弹出预览窗口，窗口里会显示本机 IP 和端口（默认 `9700`，如 `192.168.1.100:9700`）。Windows 防火墙首次询问时勾选「专用网络」并允许。
+**第 2 步 · 启动电脑端**：双击桌面的「手机投屏(接收端)」→ 弹出预览窗口，窗口里会显示本机 IP、端口（默认 `9700`）以及 6 位配对码。Windows 防火墙首次询问时勾选「专用网络」并允许。
 
-**第 3 步 · 手机连接**：打开手机上的 ScreenMirror → 会自动发现电脑（也可以手动输入上面显示的 IP）→ 点「开始投屏」→ 系统弹窗里同意**屏幕录制**（Android 13+ 还要允许通知）→ 电脑窗口里就出现手机画面了。
+**第 3 步 · 手机连接**：打开手机上的 ScreenMirror → 会自动发现电脑（也可以手动输入上面显示的 IP）→ 输入电脑窗口显示的 6 位配对码 → 点「开始投屏」→ 系统弹窗里同意**屏幕录制**（Android 13+ 还要允许通知）→ 电脑窗口里就出现手机画面了。
 
 电脑窗口里按 `q` 退出，`+` / `-` 调画质，`f` 调帧率；在电脑窗口里用鼠标点按 / 拖动，可以直接反向操作手机（需在手机 App 里开启无障碍服务）。
 
-> **关于版本**：上面两个安装包是已打包发布的 **v1.3.0**。仓库 `main` 分支的源码已升级到 **v1.4.0**（新增音频同步、双向剪贴板、文件传输、H.264 硬编码、TLS 配对码、查看电脑画面），还没打成 Release 安装包——想用这些新功能，按「五、快速开始 → 命令行方式」从源码运行电脑端、并用 Android Studio 编译 `android-app/` 安装 APK。
+> **关于版本**：上面就是已打包发布的 **v1.4.0** 安装包（含音频同步、双向剪贴板、文件传输、H.264 硬编码、TLS 配对码、查看电脑画面）；旧的 v1.3.0 仍保留在 Releases 历史里。
+>
+> **从 v1.3.0 升级**：手机端 1.4.0 与旧版 1.3.0 包名不同（`com.example` → `com.gaoldman`），是全新应用——请**先卸载手机上的旧版 1.3.0，再安装 1.4.0**，首次打开重新授权录屏 / 无障碍服务；电脑端 1.4.0 可直接覆盖安装 1.3.0。
 >
 > 更详细的逐步操作与排查见 **[使用说明.md](使用说明.md)**（里面提到的 `D:\ScreenMirrorBuild`、`C:\Users\...` 等是原作者本机路径示例，普通用户按上面三步走即可）。
 
@@ -39,19 +42,19 @@
 | 手机端 | Android 8.0 (API 26) 及以上；Android 14+ 已适配前台服务新规 |
 | 电脑端 | Windows / macOS / Linux（Python 3.8+） |
 | 网络环境 | 手机与电脑处于**同一局域网**（同一 Wi-Fi，或电脑开热点给手机） |
-| 传输方式 | 局域网 TCP 直连，帧内 JPEG 编码（清晰度可调 30~95） |
+| 传输方式 | 局域网 TCP 直连；帧内 JPEG 编码（清晰度可调 30~95），v1.4 起支持 H.264 硬编码（8 Mbps，电脑端缺 PyAV 时自动回退 JPEG） |
 | 延迟水平 | 局域网典型端到端延迟 40~120ms（p95），随画质档位/帧率变化；优化细节见 `docs/performance.md` |
 
 ### 不适用 / 受限场景
 
 - 不支持 iOS（iOS 屏幕采集依赖 ReplayKit，需另行实现，传输协议层可复用）；
 - 跨公网投屏不在本版本范围（需自行增加打洞/中转）；
-- 音频同步（AudioPlaybackCapture）只在 `main` 分支的 v1.4 源码里提供，Releases 的 v1.3.0 安装包只有视频画面。
+- 音频同步（AudioPlaybackCapture）需安装 v1.4.0 及以上版本（Android 10+）；旧版 v1.3.0 安装包只有视频画面。
 
 ### 前置条件
 
-1. **电脑端**：普通用户直接装 [Releases](https://github.com/GaoOldMan/screen-mirror/releases/latest) 里的 `ScreenMirror-Setup-1.3.0.exe` 即可；从源码运行需要 Python 3.8+，执行 `pip install -r pc-receiver/requirements.txt`（opencv-python、numpy；可选 zeroconf 用于自动发现）。
-2. **手机端**：直接装 [Releases](https://github.com/GaoOldMan/screen-mirror/releases/latest) 里的 APK（v1.3.0）；想用最新 v1.4 源码功能，用 Android Studio 打开 `android-app/` 编译安装 APK（或自行签名打包）。
+1. **电脑端**：普通用户直接装 [Releases](https://github.com/GaoOldMan/screen-mirror/releases/latest) 里的 `ScreenMirror-Setup-1.4.0.exe` 即可（已内置全部新依赖，不需要装 Python）；从源码运行需要 Python 3.8+，执行 `pip install -r pc-receiver/requirements.txt`（opencv-python、numpy；可选 zeroconf 用于自动发现；v1.4 新功能另需 av、cryptography、sounddevice、tkinterdnd2、pyautogui）。
+2. **手机端**：直接装 [Releases](https://github.com/GaoOldMan/screen-mirror/releases/latest) 里的 `ScreenMirror-1.4.0.apk` 即可；需要自己改代码时，用 Android Studio 打开 `android-app/` 编译安装 APK（或自行签名打包）。
 3. **权限**：
    - 手机首次投屏需在系统弹窗中**同意屏幕录制授权**（MediaProjection，每次启动投屏都要确认）；
    - Android 13+ 需允许**通知权限**（前台服务必须以通知形式常驻）；
@@ -149,10 +152,10 @@ screen-mirror/
 > **详细的逐步操作（含手机装 App、连不上怎么排查）见 [`使用说明.md`](使用说明.md)。**
 
 **Windows 用户最简单的方式**：
-- **只想用（电脑没装 Python）**：到 [Releases · v1.3.0](https://github.com/GaoOldMan/screen-mirror/releases/tag/v1.3.0) 下载 `ScreenMirror-Setup-1.3.0.exe` 双击安装，装完点桌面的「手机投屏(接收端)」。
-  单文件安装包，安装到 `%LOCALAPPDATA%\Programs\ScreenMirror`，不需要管理员权限，卸载走「设置 → 应用」。
+- **只想用（电脑没装 Python）**：到 [Releases · v1.4.0](https://github.com/GaoOldMan/screen-mirror/releases/tag/v1.4.0) 下载 `ScreenMirror-Setup-1.4.0.exe` 双击安装，装完点桌面的「手机投屏(接收端)」。
+  安装包已内置全部依赖（含 v1.4 新增的 PyAV / cryptography / sounddevice / tkinterdnd2 / pyautogui），支持直接覆盖旧版 1.3.0，卸载走「设置 → 应用」。
   构建方法见 [`docs/packaging.md`](docs/packaging.md)。
-- **从源码运行（含最新 v1.4 功能）/ 本机开发调试**：下载本仓库源码后，双击根目录的 `start.bat`，首次自动装依赖，随后弹窗显示画面。
+- **从源码运行（最新开发版）/ 本机开发调试**：下载本仓库源码后，双击根目录的 `start.bat`，首次自动装依赖，随后弹窗显示画面。
   
 **macOS / Linux**：`bash start.sh`
 
@@ -216,7 +219,7 @@ python tests/run_all.py
 
 ### 已知限制
 
-- **发布包版本**：Releases 里的 `v1.3.0` 是最后一个打包发布的版本（JPEG 软编码，没有音频 / 剪贴板 / 文件互传 / TLS 配对码）；上面「核心功能对照」里的 v1.4 功能（H.264 硬编码、音频同步、双向剪贴板、文件传输、TLS 配对码、查看电脑画面）已在 `main` 分支源码里，需按「五、快速开始 → 命令行方式」从源码运行或自行编译 APK / 安装包。
+- **发布包版本**：Releases 最新为 `v1.4.0`，已包含上面「核心功能对照」里的全部 v1.4 功能（H.264 硬编码、音频同步、双向剪贴板、文件传输、TLS 配对码、查看电脑画面）；旧的 `v1.3.0` 仍保留在 Releases 历史里。手机端 1.4.0 包名为 `com.gaoldman`（1.3.0 是 `com.example`），**不能覆盖安装**，需先卸载旧版 1.3.0 再装 1.4.0；电脑端 1.4.0 可直接覆盖 1.3.0。
 - 单客户端模型：同一时刻只服务一台手机，第二台连接会被 `BYE busy` 拒绝；
 - 仅支持同一局域网（跨公网 / 跨网段不在当前范围）；不支持 iOS 投屏（iOS 需 ReplayKit，另行实现）；
 - 手机 → 电脑方向的剪贴板读取受 Android 10+ 系统限制，需要 App 在前台；
