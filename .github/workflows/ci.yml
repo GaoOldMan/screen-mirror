@@ -20,7 +20,8 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install opencv-python-headless numpy zeroconf pillow
+          pip install opencv-python-headless numpy zeroconf pillow av cryptography
+          # av = PyAV（H.264 测试必需）；cryptography = TLS 鉴权测试生成自签证书必需
 
       - name: Run all test suites
         run: python tests/run_all.py
