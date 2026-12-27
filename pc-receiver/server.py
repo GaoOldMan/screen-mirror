@@ -97,6 +97,7 @@ class MirrorServer:
         self._send_quality = 90        # 期望 JPEG 质量；90 为高画质档（上限 95）
         self._sock = None
         self._accept_thread = None
+        self._client_thread = None
         self._zc = None                # zeroconf 广播句柄（未装 zeroconf 时为空）
         self._zc_info = None
         self.advertising = False
@@ -246,6 +247,16 @@ class MirrorServer:
                 self._sock.close()
             except OSError:
                 pass
+        # Linux 上在另一个线程 close() 正在阻塞 accept() 的监听套接字，不会立刻释放端口：
+        # 阻塞在 select/poll 里的 accept() 要等超时（0.5s）才返回，期间内核仍占着监听套接字，
+        # 紧接着再 start() 会报 EADDRINUSE（Windows 上 close 会立刻打断 accept，所以此前没暴露）。
+        # 这里等 accept / 客户端线程真正退出，保证 stop() 返回时端口已经可重新绑定。
+        cur = threading.current_thread()
+        for t in (self._accept_thread, self._client_thread):
+            if t is not None and t is not cur and t.is_alive():
+                t.join(timeout=1.5)
+        self._accept_thread = None
+        self._client_thread = None
 
     def get_latest_frame(self):
         """显示层轮询取最新帧。返回 (jpeg, latency_ms, fps) 或 None。"""
@@ -578,7 +589,8 @@ class MirrorServer:
             session.sock = sock
             with self._lock:
                 self._client = session
-            threading.Thread(target=self._client_loop, args=(session,), name="client", daemon=True).start()
+            self._client_thread = threading.Thread(target=self._client_loop, args=(session,), name="client", daemon=True)
+            self._client_thread.start()
 
     def _client_loop(self, session: ClientSession):
         """单个客户端连接的收发处理。"""
